@@ -10,6 +10,7 @@ interface UserProfile {
   id: string;
   email: string;
   fullName: string;
+  companyName?: string;
   walletBalance?: number;
   isOnShift?: boolean;
   currentBusRegistration?: string;
@@ -18,11 +19,11 @@ interface UserProfile {
 
 interface AuthContextType {
   user: UserProfile | null;
-  role: 'passenger' | 'driver' | 'company' | null;
+  role: 'passenger' | 'driver' | 'company' | 'admin' | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<'passenger' | 'company' | 'driver'>;
+  login: (email: string, password: string) => Promise<'passenger' | 'company' | 'driver' | 'admin'>;
   googleLogin: (idToken: string, role: 'passenger' | 'company') => Promise<'passenger' | 'company'>;
-  unifiedGoogleLogin: (idToken: string) => Promise<'passenger' | 'company' | 'driver'>;
+  unifiedGoogleLogin: (idToken: string) => Promise<'passenger' | 'company' | 'driver' | 'admin'>;
   logout: () => Promise<void>;
   refreshProfile: () => Promise<boolean>;
 }
@@ -31,7 +32,7 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [role, setRole] = useState<'passenger' | 'driver' | 'company' | null>(null);
+  const [role, setRole] = useState<'passenger' | 'driver' | 'company' | 'admin' | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const socketRef = useRef<Socket | null>(null);
@@ -140,12 +141,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => disconnectNotificationsSocket();
   }, []);
 
-  const login = async (email: string, password: string): Promise<'passenger' | 'company' | 'driver'> => {
+  const login = async (email: string, password: string): Promise<'passenger' | 'company' | 'driver' | 'admin'> => {
     setLoading(true);
     try {
       const response = await apiClient.post('/auth/login', { email, password });
       if (response.status === 200 || response.status === 201) {
         const { accessToken, refreshToken, role: userRole } = response.data;
+        if (userRole === 'driver') {
+          return 'driver';
+        }
         Cookies.set('transit_token', accessToken, { expires: 7 });
         Cookies.set('transit_refresh_token', refreshToken, { expires: 7 });
         setRole(userRole);
@@ -196,12 +200,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const unifiedGoogleLogin = async (idToken: string): Promise<'passenger' | 'company' | 'driver'> => {
+  const unifiedGoogleLogin = async (idToken: string): Promise<'passenger' | 'company' | 'driver' | 'admin'> => {
     setLoading(true);
     try {
       const response = await apiClient.post(`/auth/unified/google`, { idToken });
       if (response.status === 200 || response.status === 201) {
         const { accessToken, refreshToken, role: userRole } = response.data;
+        if (userRole === 'driver') {
+          return 'driver';
+        }
         Cookies.set('transit_token', accessToken, { expires: 7 });
         Cookies.set('transit_refresh_token', refreshToken, { expires: 7 });
         setRole(userRole);
@@ -213,7 +220,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         connectNotificationsSocket(accessToken);
         
-        return userRole as 'passenger' | 'company' | 'driver';
+        return userRole as 'passenger' | 'company' | 'driver' | 'admin';
       }
       throw new Error('Unified Google verification failed');
     } catch (error: any) {

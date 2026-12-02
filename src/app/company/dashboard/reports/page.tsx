@@ -28,9 +28,17 @@ interface DailyEarning {
   revenue: number;
 }
 
+interface PeakHourMetric {
+  hour: number;
+  label: string;
+  trips: number;
+  revenue: number;
+}
+
 export default function CompanyReportsPage() {
   const [routeData, setRouteData] = useState<RouteReport[]>([]);
   const [dailyData, setDailyData] = useState<DailyEarning[]>([]);
+  const [peakHours, setPeakHours] = useState<PeakHourMetric[]>([]);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
 
@@ -47,9 +55,12 @@ export default function CompanyReportsPage() {
   const fetchReports = async (start: string, end: string) => {
     try {
       setLoading(true);
-      const [routeRes, dailyRes] = await Promise.all([
+      const [routeRes, dailyRes, peakRes] = await Promise.all([
         apiClient.get("/company/reports/by-route"),
         apiClient.get("/company/reports/daily-trend", {
+          params: { from: start, to: end },
+        }),
+        apiClient.get("/company/reports/peak-hours", {
           params: { from: start, to: end },
         }),
       ]);
@@ -59,6 +70,9 @@ export default function CompanyReportsPage() {
       }
       if (dailyRes.status === 200) {
         setDailyData(dailyRes.data || []);
+      }
+      if (peakRes.status === 200) {
+        setPeakHours(peakRes.data || []);
       }
     } catch (err) {
       console.error("Failed to load operational audit reports", err);
@@ -253,6 +267,53 @@ export default function CompanyReportsPage() {
                   </div>
                 </div>
               )}
+            </div>
+
+            {/* Peak Hours Activity Card */}
+            <div className="card p-6 md:p-8 space-y-5">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="text-base font-bold tracking-tight">Peak Boarding Hours</h3>
+                  <p className="text-[11px] text-muted mt-0.5">Hourly completed journeys across Sri Lanka time (Asia/Colombo).</p>
+                </div>
+                <div className="text-right">
+                  <span className="text-[9px] font-bold text-muted uppercase tracking-wider block">Busiest Hour</span>
+                  <span className="text-xs font-black text-emerald-500">
+                    {(() => {
+                      const top = peakHours.reduce<PeakHourMetric | null>(
+                        (best, cur) => (!best || cur.trips > best.trips ? cur : best),
+                        null,
+                      );
+                      return top && top.trips > 0 ? `${top.label} (${top.trips} trips)` : "No trips yet";
+                    })()}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-12 gap-1.5 items-end h-28 pt-2">
+                {peakHours.map((bucket) => {
+                  const maxTrips = Math.max(...peakHours.map((p) => p.trips), 1);
+                  const heightPct = bucket.trips > 0 ? Math.max((bucket.trips / maxTrips) * 100, 10) : 6;
+                  return (
+                    <div
+                      key={bucket.hour}
+                      title={`${bucket.label}: ${bucket.trips} trips (LKR ${bucket.revenue.toFixed(2)})`}
+                      className="flex flex-col items-center gap-1 h-full justify-end col-span-1"
+                    >
+                      <div
+                        className={`w-full rounded-t transition-all ${
+                          bucket.trips > 0
+                            ? "bg-emerald-500/80 hover:bg-emerald-400"
+                            : "bg-[var(--color-surface-variant)]"
+                        }`}
+                        style={{ height: `${heightPct}%` }}
+                      />
+                      <span className="text-[8px] font-mono text-muted">
+                        {bucket.hour % 4 === 0 ? bucket.hour.toString().padStart(2, "0") : ""}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Script from "next/script";
 import { useAuth } from "@/core/context/AuthContext";
 import { apiClient } from "@/core/lib/api-client";
 import { loadStripe } from "@stripe/stripe-js";
@@ -19,22 +20,33 @@ import {
   ChevronRight,
   PlusCircle,
   MinusCircle,
-  Bus
+  Bus,
+  CreditCard,
+  Landmark,
 } from "lucide-react";
+
+declare global {
+  interface Window {
+    payhere?: {
+      startPayment: (payment: Record<string, unknown>) => void;
+      onCompleted?: (orderId: string) => void;
+      onDismissed?: () => void;
+      onError?: (error: string) => void;
+    };
+  }
+}
 import Cookies from "js-cookie";
+import {
+  WalletTransaction,
+  getTransactionAmount,
+  getTransactionLabel,
+  getTransactionStatusMeta,
+} from "@/core/lib/transaction-utils";
 
 // Initialize Stripe publishable key
 const stripePromise = loadStripe(process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "");
 
-interface Transaction {
-  _id: string;
-  type: "WALLET_TOPUP" | "JOURNEY_DEDUCTION";
-  amount: { $numberDecimal?: string } | any;
-  createdAt: string;
-  stripePaymentIntentId?: string;
-  journeyId?: string;
-  routeId?: string;
-}
+type Transaction = WalletTransaction;
 
 export default function WalletPage() {
   const { user, refreshProfile } = useAuth();
@@ -42,7 +54,9 @@ export default function WalletPage() {
   const [loadingTransactions, setLoadingTransactions] = useState(true);
   const [topUpAmount, setTopUpAmount] = useState<number>(500);
   const [customAmount, setCustomAmount] = useState<string>("");
-  const [isSandbox, setIsSandbox] = useState<boolean>(false); // Default to Sandbox for easy local dev
+  const [selectedGateway, setSelectedGateway] = useState<"PAYHERE" | "STRIPE">("PAYHERE");
+  const [isSandbox, setIsSandbox] = useState<boolean>(false);
+  const [payhereReady, setPayhereReady] = useState<boolean>(false);
   const [clientSecret, setClientSecret] = useState<string | null>(null);
   const [loadingIntent, setLoadingIntent] = useState<boolean>(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -176,9 +190,76 @@ export default function WalletPage() {
     }
   };
 
+  // PayHere Sri Lanka (Onsite JS Popup) initialization
+  const handlePayHereInit = async () => {
+    if (topUpAmount < 100) {
+      setErrorMessage("Minimum PayHere top-up amount is LKR 100.00.");
+      return;
+    }
+
+    if (typeof window === "undefined" || (!window.payhere && !payhereReady)) {
+      setErrorMessage("PayHere checkout script is still loading. Please try again in a moment.");
+      return;
+    }
+
+    setLoadingIntent(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const res = await apiClient.post("/payment/payhere/init", {
+        amount: topUpAmount,
+        currency: "LKR",
+        platform: "WEB",
+      });
+
+      const paymentPayload = res.data;
+      if (!window.payhere) {
+        setErrorMessage("PayHere SDK failed to initialize.");
+        return;
+      }
+
+      window.payhere.onCompleted = async () => {
+        setSuccessMessage("PayHere payment authorized! Updating your wallet balance...");
+        await refreshProfile();
+        await fetchTransactions();
+        setTimeout(() => {
+          refreshProfile();
+          fetchTransactions();
+        }, 2500);
+        setTimeout(() => setSuccessMessage(null), 6000);
+      };
+
+      window.payhere.onDismissed = () => {
+        setErrorMessage("PayHere checkout was dismissed before completion.");
+      };
+
+      window.payhere.onError = (error: string) => {
+        setErrorMessage(`PayHere payment error: ${error}`);
+      };
+
+      window.payhere.startPayment(paymentPayload);
+    } catch (err: unknown) {
+      const axiosMsg =
+        typeof err === "object" &&
+        err !== null &&
+        "response" in err
+          ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
+          : undefined;
+      setErrorMessage(
+        axiosMsg ||
+          (err instanceof Error ? err.message : "Failed to initialize PayHere checkout"),
+      );
+    } finally {
+      setLoadingIntent(false);
+    }
+  };
+
   const handleTopUpSubmit = () => {
     if (isSandbox) {
       handleSandboxTopUp();
+    } else if (selectedGateway === "PAYHERE") {
+      handlePayHereInit();
     } else {
       handleStripeIntentInit();
     }
@@ -198,12 +279,11 @@ export default function WalletPage() {
     }).reverse();
 
     transactions.forEach((tx) => {
-      if (tx.type === "JOURNEY_DEDUCTION") {
+      if (tx.type === "JOURNEY_DEDUCTION" && (tx.status ?? "SUCCEEDED") === "SUCCEEDED") {
         const txDate = new Date(tx.createdAt).toDateString();
         const statDay = stats.find((s) => s.dateStr === txDate);
         if (statDay) {
-          const amtStr = tx.amount?.$numberDecimal || tx.amount?.toString() || "0";
-          statDay.amount += parseFloat(amtStr);
+          statDay.amount += getTransactionAmount(tx.amount);
         }
       }
     });
@@ -219,6 +299,11 @@ export default function WalletPage() {
 
   return (
     <div className="space-y-8 animate-fade-in">
+      <Script
+        src="https://www.payhere.lk/lib/payhere.js"
+        strategy="afterInteractive"
+        onLoad={() => setPayhereReady(true)}
+      />
       {/* Page Header */}
       <div>
         <h2 className="text-2xl font-bold tracking-tight">Prepaid Wallet</h2>
@@ -355,11 +440,54 @@ export default function WalletPage() {
               </div>
             )}
 
+            {/* Unified Payment Method Selector */}
+            {!isSandbox && !clientSecret && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-muted uppercase tracking-wider">Payment Gateway</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGateway("PAYHERE");
+                      setClientSecret(null);
+                    }}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                      selectedGateway === "PAYHERE"
+                        ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500"
+                        : "border-[var(--color-outline-variant)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-variant)]"
+                    }`}
+                  >
+                    <Landmark className="h-5 w-5 text-emerald-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-bold text-[var(--color-on-surface)]">PayHere (Sri Lanka)</div>
+                      <div className="text-[11px] text-muted mt-0.5">LKR Sandbox · Cards, LankaQR, eZ Cash</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedGateway("STRIPE")}
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                      selectedGateway === "STRIPE"
+                        ? "border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500"
+                        : "border-[var(--color-outline-variant)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-variant)]"
+                    }`}
+                  >
+                    <CreditCard className="h-5 w-5 text-indigo-500 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-bold text-[var(--color-on-surface)]">Stripe (International)</div>
+                      <div className="text-[11px] text-muted mt-0.5">Global Visa / Mastercard · Min LKR 500</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Submit Trigger */}
             {!clientSecret && (
               <button
                 type="button"
-                disabled={loadingIntent || topUpAmount < 50}
+                disabled={loadingIntent || topUpAmount < 100}
                 onClick={handleTopUpSubmit}
                 className="w-full btn-primary py-3 px-4 rounded-xl font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
               >
@@ -369,6 +497,11 @@ export default function WalletPage() {
                   <>
                     <Zap className="h-4 w-4" />
                     Load Instantly (Sandbox)
+                  </>
+                ) : selectedGateway === "PAYHERE" ? (
+                  <>
+                    <Landmark className="h-4 w-4" />
+                    Pay LKR {topUpAmount.toFixed(0)} via PayHere
                   </>
                 ) : (
                   <>
@@ -386,7 +519,7 @@ export default function WalletPage() {
                 <div>
                   <h4 className="text-xs font-bold text-amber-600 dark:text-amber-500">Developer Sandbox Mode</h4>
                   <p className="text-[11px] text-muted mt-0.5 leading-relaxed">
-                    Instantly credit wallet balance directly to MongoDB without setting up Stripe webhooks/tunnels.
+                    Instantly credit wallet balance directly to PostgreSQL without setting up payment webhooks/tunnels.
                   </p>
                 </div>
               </div>
@@ -528,8 +661,9 @@ export default function WalletPage() {
               <div className="divide-y divide-[var(--color-outline-variant)] max-h-96 overflow-y-auto pr-1">
                 {transactions.slice(0, 10).map((tx) => {
                   const isTopUp = tx.type === "WALLET_TOPUP";
-                  const amtStr = tx.amount?.$numberDecimal || tx.amount?.toString() || "0";
-                  const amount = parseFloat(amtStr);
+                  const amount = getTransactionAmount(tx.amount);
+                  const { isPending, isFailed, isSucceeded, badgeLabel } = getTransactionStatusMeta(tx);
+                  const txLabel = getTransactionLabel(tx);
                   const date = new Date(tx.createdAt).toLocaleDateString(undefined, {
                     month: "short",
                     day: "numeric"
@@ -539,28 +673,62 @@ export default function WalletPage() {
                     minute: "2-digit"
                   });
 
+                  const iconContainerClass = isFailed
+                    ? "bg-red-500/10 text-red-500"
+                    : isPending
+                      ? "bg-amber-500/10 text-amber-500"
+                      : isTopUp
+                        ? "bg-emerald-500/10 text-emerald-500"
+                        : "bg-red-500/10 text-red-500";
+
+                  const amountClass = isFailed
+                    ? "text-red-500 line-through opacity-75"
+                    : isPending
+                      ? "text-amber-500"
+                      : isTopUp
+                        ? "text-emerald-500"
+                        : "text-[var(--color-on-surface)]";
+
+                  const amountPrefix = !isTopUp ? "-" : isSucceeded ? "+" : "";
+
                   return (
                     <div key={tx._id} className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3">
-                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${
-                          isTopUp ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-500"
-                        }`}>
-                          {isTopUp ? <PlusCircle className="h-4 w-4" /> : <Bus className="h-4 w-4" />}
+                        <div className={`h-8 w-8 rounded-lg flex items-center justify-center shrink-0 ${iconContainerClass}`}>
+                          {isFailed ? (
+                            <AlertCircle className="h-4 w-4" />
+                          ) : isPending ? (
+                            <Clock className="h-4 w-4" />
+                          ) : isTopUp ? (
+                            <PlusCircle className="h-4 w-4" />
+                          ) : (
+                            <Bus className="h-4 w-4" />
+                          )}
                         </div>
                         <div>
-                          <p className="text-xs font-bold text-[var(--color-on-surface)]">
-                            {isTopUp 
-                              ? `Top-Up ${tx.stripePaymentIntentId?.startsWith("sandbox_") ? "(Sandbox)" : "(Stripe)"}` 
-                              : `Ride Ticket Charge`
-                            }
-                          </p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-xs font-bold text-[var(--color-on-surface)]">
+                              {txLabel}
+                            </p>
+                            {badgeLabel && (
+                              <span
+                                className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full ${
+                                  isFailed
+                                    ? "bg-red-500/15 text-red-500"
+                                    : "bg-amber-500/15 text-amber-500"
+                                }`}
+                              >
+                                {badgeLabel}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-[10px] text-muted mt-0.5">
                             {date} at {time}
                           </p>
                         </div>
                       </div>
-                      <span className={`text-xs font-extrabold ${isTopUp ? "text-emerald-500" : "text-[var(--color-on-surface)]"}`}>
-                        {isTopUp ? "+" : "-"} LKR {amount.toFixed(2)}
+                      <span className={`text-xs font-extrabold whitespace-nowrap ${amountClass}`}>
+                        {amountPrefix ? `${amountPrefix} ` : ""}LKR {amount.toFixed(2)}
                       </span>
                     </div>
                   );

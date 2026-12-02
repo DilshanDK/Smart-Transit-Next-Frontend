@@ -24,7 +24,7 @@ export function middleware(request: NextRequest) {
 
   // Decode token to get user role
   const payload = token ? decodeJwt(token) : null;
-  const role = payload?.role; // 'passenger' | 'driver' | 'company'
+  const role = payload?.role; // 'passenger' | 'driver' | 'company' | 'admin'
 
   // 1. Guard Passenger Portal
   if (pathname.startsWith('/passenger/dashboard')) {
@@ -52,6 +52,18 @@ export function middleware(request: NextRequest) {
     }
   }
 
+  // 2b. Guard Super Admin Portal
+  if (pathname.startsWith('/admin/dashboard')) {
+    if (!token || role !== 'admin') {
+      const response = NextResponse.redirect(new URL('/login', request.url));
+      if (token) {
+        response.cookies.delete('transit_token');
+        response.cookies.delete('transit_refresh_token');
+      }
+      return response;
+    }
+  }
+
   // 3. Prevent logged-in users from accessing the login page
   if (pathname === '/login') {
     if (token && role) {
@@ -60,6 +72,9 @@ export function middleware(request: NextRequest) {
       }
       if (role === 'company') {
         return NextResponse.redirect(new URL('/company/dashboard', request.url));
+      }
+      if (role === 'admin') {
+        return NextResponse.redirect(new URL('/admin/dashboard', request.url));
       }
     }
   }
@@ -73,6 +88,9 @@ export function middleware(request: NextRequest) {
       if (role === 'company') {
         return NextResponse.redirect(new URL('/company/dashboard', request.url));
       }
+      if (role === 'admin') {
+        return NextResponse.redirect(new URL('/admin/dashboard', request.url));
+      }
     }
   } return NextResponse.next();
 }
@@ -84,5 +102,6 @@ export const config = {
     '/login',
     '/passenger/:path*',
     '/company/:path*',
+    '/admin/:path*',
   ],
 };

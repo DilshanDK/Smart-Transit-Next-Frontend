@@ -35,7 +35,9 @@ export default function UnifiedLoginView() {
   // Redirect if already logged in matching their role
   useEffect(() => {
     if (!authLoading && user) {
-      if (authRole === "company") {
+      if (authRole === "admin") {
+        router.push("/admin/dashboard");
+      } else if (authRole === "company") {
         router.push("/company/dashboard");
       } else if (authRole === "passenger") {
         router.push("/passenger/dashboard");
@@ -55,7 +57,9 @@ export default function UnifiedLoginView() {
 
     try {
       const authenticatedRole = await login(email, password);
-      if (authenticatedRole === "company") {
+      if (authenticatedRole === "admin") {
+        router.push("/admin/dashboard");
+      } else if (authenticatedRole === "company") {
         router.push("/company/dashboard");
       } else if (authenticatedRole === "passenger") {
         router.push("/passenger/dashboard");

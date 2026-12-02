@@ -15,7 +15,6 @@ import {
   Lock,
   RefreshCw,
   Clock,
-  Star,
   Award,
   Activity,
   Copy,
@@ -30,6 +29,10 @@ interface Driver {
   isOnShift: boolean;
   currentBusRegistration?: string;
   assignedRouteId?: string;
+  totalTrips?: number;
+  totalRevenue?: number;
+  todayTrips?: number;
+  todayRevenue?: number;
   createdAt?: string;
 }
 
@@ -487,7 +490,7 @@ export default function CompanyDriversPage() {
               {/* Performance Metrics */}
               <div className="space-y-3">
                 <h5 className="text-[10px] font-bold text-muted uppercase tracking-widest">
-                  Live Analytics (Mocked)
+                  Live Driver Analytics
                 </h5>
                 <div className="grid grid-cols-2 gap-4">
                   <div className="p-4 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-variant)]/30 space-y-1">
@@ -495,28 +498,36 @@ export default function CompanyDriversPage() {
                       <span className="text-[10px]">Total Journeys</span>
                       <Activity className="h-3.5 w-3.5 text-indigo-500" />
                     </div>
-                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">148</p>
+                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">
+                      {selectedDriver.totalTrips ?? 0}
+                    </p>
                   </div>
                   <div className="p-4 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-variant)]/30 space-y-1">
                     <div className="flex items-center justify-between text-muted">
-                      <span className="text-[10px]">Average Rating</span>
-                      <Star className="h-3.5 w-3.5 text-yellow-500 fill-yellow-500/20" />
+                      <span className="text-[10px]">Total Revenue</span>
+                      <CreditCard className="h-3.5 w-3.5 text-emerald-500" />
                     </div>
-                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">4.9 ★</p>
+                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">
+                      LKR {(selectedDriver.totalRevenue ?? 0).toFixed(2)}
+                    </p>
                   </div>
                   <div className="p-4 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-variant)]/30 space-y-1">
                     <div className="flex items-center justify-between text-muted">
-                      <span className="text-[10px]">Shift Hours</span>
-                      <Clock className="h-3.5 w-3.5 text-emerald-500" />
+                      <span className="text-[10px]">Today&apos;s Trips</span>
+                      <Clock className="h-3.5 w-3.5 text-sky-500" />
                     </div>
-                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">324 hrs</p>
+                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">
+                      {selectedDriver.todayTrips ?? 0}
+                    </p>
                   </div>
                   <div className="p-4 rounded-xl border border-[var(--color-outline-variant)] bg-[var(--color-surface-variant)]/30 space-y-1">
                     <div className="flex items-center justify-between text-muted">
-                      <span className="text-[10px]">Safety Rating</span>
-                      <Award className="h-3.5 w-3.5 text-rose-500" />
+                      <span className="text-[10px]">Today&apos;s Earnings</span>
+                      <Award className="h-3.5 w-3.5 text-amber-500" />
                     </div>
-                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">98%</p>
+                    <p className="text-lg font-mono font-bold text-[var(--color-on-surface)]">
+                      LKR {(selectedDriver.todayRevenue ?? 0).toFixed(2)}
+                    </p>
                   </div>
                 </div>
               </div>

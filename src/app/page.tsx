@@ -64,7 +64,7 @@ export default function Home() {
           <div className="hidden md:flex items-center gap-4">
             <div className="flex items-center gap-1.5 text-xs text-muted mr-2">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>Server Port: 5000</span>
+              <span>Live Transit Network</span>
             </div>
             <ThemeToggle />
             <Link href="/login" className="text-sm font-bold text-[var(--color-on-surface)] hover:text-indigo-400 transition-colors mr-2">

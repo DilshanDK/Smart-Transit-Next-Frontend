@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '@/core/context/AuthContext';
-import { LayoutDashboard, History, Wallet, User, LogOut, Menu, X, Bus, Bell, Clock, Compass, ChevronRight } from 'lucide-react';
+import { LayoutDashboard, History, Wallet, User, LogOut, Menu, X, Bus, Compass } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { getTransactionAmount } from '@/core/lib/transaction-utils';
 import ThemeToggle from '../../components/theme-toggle';
+import DashboardTopBar, { NotificationBell } from '../../components/dashboard-top-bar';
 import ConfirmModal from '../../components/confirm-modal';
 
 export default function PassengerDashboardLayout({
@@ -19,18 +21,6 @@ export default function PassengerDashboardLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [localTime, setLocalTime] = useState('');
-
-  // Update live clock
-  useEffect(() => {
-    const updateTime = () => {
-      const date = new Date();
-      setLocalTime(date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
-    };
-    updateTime();
-    const timer = setInterval(updateTime, 60000);
-    return () => clearInterval(timer);
-  }, []);
 
   if (loading) {
     return (
@@ -69,8 +59,13 @@ export default function PassengerDashboardLayout({
     return active ? active.label : 'Dashboard';
   };
 
+  const formattedBalance =
+    user?.walletBalance !== undefined ? getTransactionAmount(user.walletBalance).toFixed(2) : null;
+  const walletStatusLabel =
+    formattedBalance !== null ? `Wallet Active: LKR ${formattedBalance}` : undefined;
+
   return (
-    <div className="app-shell min-h-screen flex flex-col md:flex-row bg-[var(--color-bg)]">
+    <div className="app-shell min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-[var(--color-bg)]">
       
       {/* Mobile Top Bar */}
       <header className="md:hidden border-b border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-6 py-4 flex items-center justify-between sticky top-0 z-40">
@@ -82,9 +77,10 @@ export default function PassengerDashboardLayout({
             TransitFlow
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5">
+          <NotificationBell />
           <ThemeToggle />
-          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-muted hover:text-[var(--color-on-surface)] transition-colors focus:outline-none">
+          <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="text-muted hover:text-[var(--color-on-surface)] transition-colors focus:outline-none ml-1">
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
@@ -132,21 +128,8 @@ export default function PassengerDashboardLayout({
           })}
         </nav>
 
-        {/* Sidebar Footer (Avatar, notification, toggle buttons matching PrimeCruise/Fedex structure) */}
+        {/* Sidebar Footer (User account capsule) */}
         <div className="pt-4 border-t border-[var(--color-outline-variant)] flex flex-col gap-4">
-          <div className="flex items-center justify-between px-2">
-            {/* Notification trigger */}
-            <button className="relative p-2.5 rounded-xl bg-[var(--color-surface-variant)] border border-[var(--color-outline-variant)] text-muted hover:text-[var(--color-on-surface)] transition-all cursor-pointer">
-              <Bell className="h-4.5 w-4.5" />
-              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-indigo-500 animate-pulse" />
-            </button>
-
-            {/* Live Clock / Theme Toggle capsule */}
-            <div className="flex items-center gap-1.5">
-              <ThemeToggle />
-            </div>
-          </div>
-
           {/* User Account Capsule */}
           {user && (
             <div className="flex items-center gap-3 p-2 bg-[var(--color-surface-variant)] border border-[var(--color-outline-variant)] rounded-2xl relative group">
@@ -161,10 +144,10 @@ export default function PassengerDashboardLayout({
               {/* Dropdown overlay menu */}
               <div className="absolute left-0 bottom-14 w-52 card p-3 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all shadow-2xl z-50 bg-[var(--color-surface)] border border-[var(--color-outline-variant)]">
                 <p className="font-extrabold text-xs text-[var(--color-on-surface)] border-b border-[var(--color-outline-variant)] pb-2 mb-2">{user.fullName}</p>
-                {user.walletBalance !== undefined && (
+                {formattedBalance !== null && (
                   <div className="flex items-center justify-between text-xs py-1">
                     <span className="text-slate-400">Balance:</span>
-                    <span className="font-extrabold text-indigo-400">LKR {parseFloat(String((user as any).walletBalance?.$numberDecimal ?? (user as any).walletBalance ?? 0)).toFixed(2)}</span>
+                    <span className="font-extrabold text-indigo-400">LKR {formattedBalance}</span>
                   </div>
                 )}
                 <button
@@ -181,36 +164,17 @@ export default function PassengerDashboardLayout({
       </aside>
 
       {/* Main View Container */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        
-        {/* Top Header Bar (Desktop only) */}
-        <header className="hidden md:flex items-center justify-between px-8 py-5 bg-[var(--color-surface)] bg-opacity-40 backdrop-blur-md border-b border-[var(--color-outline-variant)]">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Workspace</span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-sm font-black text-[var(--color-on-surface)]">{getPageTitle()}</span>
-          </div>
-
-          <div className="flex items-center gap-6">
-            {/* Live Clock */}
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-400 bg-[var(--color-surface-variant)] px-3 py-1.5 rounded-xl border border-[var(--color-outline-variant)]">
-              <Clock className="h-3.5 w-3.5" />
-              <span>{localTime || '--:--'}</span>
-            </div>
-
-            {/* Quick Status */}
-            {user?.walletBalance !== undefined && (
-              <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 bg-emerald-500/5 px-3.5 py-1.5 rounded-xl border border-emerald-500/10 shadow-sm">
-                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>Wallet Active: LKR {parseFloat(String((user as any).walletBalance?.$numberDecimal ?? (user as any).walletBalance ?? 0)).toFixed(2)}</span>
-              </div>
-            )}
-          </div>
-        </header>
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <DashboardTopBar
+          sectionLabel="Workspace"
+          pageTitle={getPageTitle()}
+          statusLabel={walletStatusLabel}
+          statusTone="emerald"
+        />
 
         {/* Scrollable Viewport */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 lg:p-10 max-w-6xl w-full mx-auto">
-          {children}
+        <main className="flex-1 overflow-y-auto p-6 md:p-8 lg:p-10">
+          <div className="max-w-6xl w-full mx-auto">{children}</div>
         </main>
       </div>
 

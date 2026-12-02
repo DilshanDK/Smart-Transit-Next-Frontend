@@ -14,13 +14,11 @@ import {
   LogOut,
   Menu,
   X,
-  ShieldCheck,
-  Bell,
-  Clock,
-  ChevronRight
+  ShieldCheck
 } from "lucide-react";
 import Link from "next/link";
 import ThemeToggle from "../../components/theme-toggle";
+import DashboardTopBar, { NotificationBell } from "../../components/dashboard-top-bar";
 import ConfirmModal from "../../components/confirm-modal";
 
 export default function CompanyDashboardLayout({
@@ -34,18 +32,6 @@ export default function CompanyDashboardLayout({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [localTime, setLocalTime] = useState("");
-
-  // Update live clock
-  useEffect(() => {
-    const updateTime = () => {
-      const date = new Date();
-      setLocalTime(date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
-    };
-    updateTime();
-    const timer = setInterval(updateTime, 60000);
-    return () => clearInterval(timer);
-  }, []);
 
   // Security guard redirecting unauthorized users
   useEffect(() => {
@@ -97,7 +83,7 @@ export default function CompanyDashboardLayout({
   };
 
   return (
-    <div className="app-shell min-h-screen flex flex-col md:flex-row bg-[var(--color-bg)]">
+    <div className="app-shell min-h-screen md:h-screen md:overflow-hidden flex flex-col md:flex-row bg-[var(--color-bg)]">
       
       {/* Mobile Top Bar */}
       <header className="md:hidden border-b border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-6 py-4 flex items-center justify-between sticky top-0 z-40">
@@ -109,11 +95,12 @@ export default function CompanyDashboardLayout({
             TransitOps
           </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5">
+          <NotificationBell dotClass="bg-teal-400" />
           <ThemeToggle />
           <button 
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)} 
-            className="text-muted hover:text-[var(--color-on-surface)] transition-colors focus:outline-none"
+            className="text-muted hover:text-[var(--color-on-surface)] transition-colors focus:outline-none ml-1"
           >
             {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
@@ -121,7 +108,7 @@ export default function CompanyDashboardLayout({
       </header>
 
       {/* Sidebar (Desktop - Matching design template structure) */}
-      <aside className={`md:flex flex-col w-full md:w-64 border-r border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-4 py-6 sticky top-0 h-screen z-30 transition-transform duration-300 md:translate-x-0 ${
+      <aside className={`md:flex flex-col w-full md:w-64 md:shrink-0 border-r border-[var(--color-outline-variant)] bg-[var(--color-surface)] px-4 py-6 sticky top-0 h-screen z-30 transition-transform duration-300 md:translate-x-0 overflow-y-auto custom-scrollbar ${
         mobileMenuOpen ? 'block fixed inset-0 top-[60px] h-[calc(100vh-60px)]' : 'hidden'
       }`}>
         
@@ -146,7 +133,7 @@ export default function CompanyDashboardLayout({
           </div>
           <div className="min-w-0">
             <p className="font-extrabold text-xs text-[var(--color-on-surface)] truncate">
-              {(user as any)?.companyName || "Bus Operations Co."}
+              {user.companyName || "Bus Operations Co."}
             </p>
             <p className="text-[10px] text-slate-400 truncate mt-0.5">{user.email}</p>
           </div>
@@ -178,33 +165,20 @@ export default function CompanyDashboardLayout({
 
         {/* Footer actions */}
         <div className="pt-4 border-t border-[var(--color-outline-variant)] flex flex-col gap-4">
-          <div className="flex items-center justify-between px-2">
-            {/* Notification alert trigger */}
-            <button className="relative p-2.5 rounded-xl bg-[var(--color-surface-variant)] border border-[var(--color-outline-variant)] text-muted hover:text-[var(--color-on-surface)] transition-all cursor-pointer">
-              <Bell className="h-4.5 w-4.5" />
-              <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-teal-400 animate-pulse" />
-            </button>
-
-            {/* Live Clock / Theme Toggle capsule */}
-            <div className="flex items-center gap-1.5">
-              <ThemeToggle />
-            </div>
-          </div>
-
           {/* User Account Capsule */}
           {user && (
             <div className="flex items-center gap-3 p-2 bg-[var(--color-surface-variant)] border border-[var(--color-outline-variant)] rounded-2xl relative group">
               <div className="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-500 to-teal-400 flex items-center justify-center text-white text-xs font-black shadow-md shrink-0">
-                {((user as any)?.companyName || 'CO').split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
+                {(user.companyName || 'CO').split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
               </div>
               <div className="min-w-0 flex-1 text-left">
-                <p className="text-xs font-black text-[var(--color-on-surface)] truncate">{(user as any)?.companyName || "Operations Co."}</p>
+                <p className="text-xs font-black text-[var(--color-on-surface)] truncate">{user.companyName || "Operations Co."}</p>
                 <p className="text-[9px] text-slate-400 truncate mt-0.5">Control Center</p>
               </div>
               
               {/* Dropdown overlay menu */}
               <div className="absolute left-0 bottom-14 w-52 card p-3 opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto transition-all shadow-2xl z-50 bg-[var(--color-surface)] border border-[var(--color-outline-variant)]">
-                <p className="font-extrabold text-xs text-[var(--color-on-surface)] border-b border-[var(--color-outline-variant)] pb-2 mb-2">{(user as any)?.companyName || "Operations Co."}</p>
+                <p className="font-extrabold text-xs text-[var(--color-on-surface)] border-b border-[var(--color-outline-variant)] pb-2 mb-2">{user.companyName || "Operations Co."}</p>
                 
                 <div className="flex flex-col gap-1.5 py-1 text-xs">
                   <div className="flex items-center justify-between">
@@ -231,34 +205,17 @@ export default function CompanyDashboardLayout({
       </aside>
 
       {/* Main View Container */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        
-        {/* Top Header Bar (Desktop only) */}
-        <header className="hidden md:flex items-center justify-between px-8 py-5 bg-[var(--color-surface)] bg-opacity-40 backdrop-blur-md border-b border-[var(--color-outline-variant)]">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">Enterprise Console</span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
-            <span className="text-sm font-black text-[var(--color-on-surface)]">{getPageTitle()}</span>
-          </div>
-
-          <div className="flex items-center gap-6">
-            {/* Live Clock */}
-            <div className="flex items-center gap-2 text-xs font-bold text-slate-400 bg-[var(--color-surface-variant)] px-3 py-1.5 rounded-xl border border-[var(--color-outline-variant)]">
-              <Clock className="h-3.5 w-3.5" />
-              <span>{localTime || "--:--"}</span>
-            </div>
-
-            {/* Quick Status */}
-            <div className="flex items-center gap-2 text-xs font-bold text-teal-400 bg-teal-500/5 px-3.5 py-1.5 rounded-xl border border-teal-500/10 shadow-sm">
-              <span className="h-2 w-2 rounded-full bg-teal-400 animate-pulse" />
-              <span>Console Connected</span>
-            </div>
-          </div>
-        </header>
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <DashboardTopBar
+          sectionLabel="Enterprise Console"
+          pageTitle={getPageTitle()}
+          statusLabel="Console Connected"
+          statusTone="teal"
+        />
 
         {/* Scrollable Viewport */}
-        <main className="flex-1 overflow-y-auto p-6 md:p-8 lg:p-10 max-w-6xl w-full mx-auto">
-          {children}
+        <main className="flex-1 overflow-y-auto p-6 md:p-8 lg:p-10">
+          <div className="max-w-6xl w-full mx-auto">{children}</div>
         </main>
       </div>
 

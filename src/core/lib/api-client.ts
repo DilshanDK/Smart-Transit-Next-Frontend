@@ -56,7 +56,12 @@ apiClient.interceptors.response.use(
         if (refreshToken) {
           try {
             // Find current role based on URL route
-            const role = window.location.pathname.startsWith('/company') ? 'driver' : 'passenger';
+            const pathname = window.location.pathname;
+            const role = pathname.startsWith('/admin')
+              ? 'admin'
+              : pathname.startsWith('/company')
+                ? 'company'
+                : 'passenger';
             
             const refreshResponse = await axios.post(
               `${getApiBaseUrl()}/auth/${role}/refresh`,
